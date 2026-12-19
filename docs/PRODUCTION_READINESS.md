@@ -36,7 +36,8 @@ Daraus folgt: Der statische GitHub-Pages-Client darf PVGIS nicht direkt aufrufen
 - Nur erforderliche Parameter akzeptieren: Koordinaten, Neigung und Azimut.
 - Wertebereiche serverseitig validieren; Peakpower und Systemverluste als kontrollierte Modellparameter setzen.
 - CORS ausschließlich für die tatsächliche Rechner-Domain erlauben; keine Wildcard-Freigabe.
-- Upstream-Fehler und Timeouts kontrolliert behandeln; Antworten kurzzeitig cachen. Rate-Limits müssen zusätzlich auf der Hosting-Ebene konfiguriert werden.
+- Upstream-Fehler und Timeouts kontrolliert behandeln. Die Worker Cache API wird nicht verwendet, weil sie auf `workers.dev` keine verlässliche Cache-Wirkung hat.
+- Vor öffentlicher Freigabe muss in Cloudflare ein serverseitiges Rate-Limit für den Worker eingerichtet und getestet werden. Die `Origin`-Prüfung ist kein Schutz gegen Skripte oder Kommandozeilen-Clients, die den Header nachbilden können.
 - PVGIS 5.3 JSON-Antwort mit Jahreswert E_y und zwölf Monatswerten E_m validieren.
 - Azimut-Konvention dokumentieren: 0° Süd, +90° West, -90° Ost.
 - Quelle, API-Version, Abrufdatum, Koordinaten und verwendete Parameter im Bericht ausweisen.
@@ -97,3 +98,20 @@ Die Anwendung darf erst als verkaufsfähig bezeichnet werden, wenn:
 3. Modell für Verbrauch, Speicher und Wirtschaftlichkeit präzisieren.
 4. automatisierte Tests und CI ergänzen.
 5. PRs prüfen, mergen und erst danach Live-Version validieren.
+
+## 7. Cloudflare Worker deployment
+
+The repository now contains `wrangler.toml` and a GitHub Actions deployment workflow. The workflow deploys the Worker only after changes reach `main`; it does not run for pull requests.
+
+One-time account setup required (cannot be performed by a GitHub repository token):
+1. In Cloudflare, create an API token with **Workers Scripts: Edit** permission for the target account.
+2. Copy the Cloudflare account ID from the account overview.
+3. In GitHub repository Settings → Secrets and variables → Actions, add:
+   - `CLOUDFLARE_API_TOKEN` — the token (secret).
+   - `CLOUDFLARE_ACCOUNT_ID` — the account ID (secret).
+4. In Cloudflare, ensure the account's `workers.dev` subdomain is enabled.
+5. Before exposing the endpoint, configure a Cloudflare rate-limiting rule for the Worker route and verify that excess requests are rejected. This is an external account-level deployment gate; the GitHub workflow does not configure it.
+
+The Worker is configured to allow only the calculator origin `https://patrykbadzsoba-cyber.github.io`. After deployment, Cloudflare will provide the Worker URL in the Actions log. The frontend must not be switched to PVGIS until that URL is known and live CORS, upstream response, and monthly data have been tested.
+
+No token, account ID, or other credential should be committed to the repository.
