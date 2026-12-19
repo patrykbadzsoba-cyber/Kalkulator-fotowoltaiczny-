@@ -2,9 +2,8 @@
  * PVGIS 5.3 proxy for the PV-Rechner static frontend.
  *
  * Deploy as a Cloudflare Worker and set APP_ORIGIN to the exact HTTPS
- * origin serving the calculator (for example, https://owner.github.io).
- * Do not enable wildcard CORS. The frontend must not call PVGIS directly:
- * the JRC explicitly disallows AJAX access to its API.
+ * origin serving the calculator. Do not enable wildcard CORS.
+ * The frontend must not call PVGIS directly.
  */
 const PVGIS_ENDPOINT = "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc";
 
@@ -23,7 +22,7 @@ function json(data, status, origin) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     const allowedOrigin = env.APP_ORIGIN;
     const requestOrigin = request.headers.get("Origin");
     if (!allowedOrigin || requestOrigin !== allowedOrigin) {
@@ -75,15 +74,6 @@ export default {
     }).toString();
 
     try {
-      const cache = caches.default;
-      const cacheKey = new Request(upstream.toString(), { method: "GET" });
-      const cached = await cache.match(cacheKey);
-      if (cached) {
-        const headers = new Headers(cached.headers);
-        headers.set("access-control-allow-origin", allowedOrigin);
-        headers.set("vary", "Origin");
-        return new Response(cached.body, { status: cached.status, headers });
-      }
       const response = await fetch(upstream.toString(), {
         headers: { "accept": "application/json" },
         signal: AbortSignal.timeout(12000)
@@ -101,17 +91,15 @@ export default {
       if (!Number.isFinite(annual) || annual <= 0 || !Array.isArray(monthly) || monthly.length !== 12) {
         return json({ error: "Incomplete PVGIS response" }, 502, allowedOrigin);
       }
-      const result = new Response(JSON.stringify(payload), {
+      return new Response(JSON.stringify(payload), {
         status: 200,
         headers: {
           "content-type": "application/json; charset=utf-8",
           "access-control-allow-origin": allowedOrigin,
           "vary": "Origin",
-          "cache-control": "public, max-age=3600"
+          "cache-control": "no-store"
         }
       });
-      ctx.waitUntil(cache.put(cacheKey, result.clone()));
-      return result;
     } catch (_) {
       return json({ error: "PVGIS request failed or timed out" }, 502, allowedOrigin);
     }
